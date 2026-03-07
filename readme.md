@@ -8,7 +8,7 @@ An end-to-end analysis of an Egyptian Arabic NLP dataset built from **الدحي
 
 ```
 arabic-nlp-system/
-├── Transcripts/          # 13 Arabic transcript .txt files (one per video)
+├── Normalized/           # Cleaned JSON transcripts and CSV QA pairs
 ├── QA/                   # 13 QA .csv files (one per video)
 ├── app.ipynb             # Main analysis notebook
 └── environment.yml       # Conda environment specification
@@ -190,4 +190,48 @@ Key packages: `pandas`, `matplotlib`, `arabic-reshaper`, `python-bidi`
 | 3.67% OOV (mostly artifacts) | 🟢 Low | Normalize punctuation when building vocab |
 | "يا عزيزي،" appears 1,307× | 🟡 Medium | Treat as stopword / filler in retrieval pipelines |
 | English code-switching present | 🟡 Medium | Ensure tokenizer handles mixed Arabic-English |
+| High noise levels (diacritics/timestamps) | 🔴 High | Run the full normalization pipeline to avoid vocab explosion |
+| Surface spelling variants | 🟡 Medium | Normalize hamza/alef/teh marbuta to consolidate equivalent words |
 
+---
+
+### 8. Arabic Text Normalization
+
+Raw transcripts contained several issues that falsely impact vocabulary sizing. A normalization pipeline was written to:
+
+1. **Remove timestamps** completely (e.g. `3.076:`).
+2. **Strip diacritics / tashkeel** (reduces vocabulary explosion).
+3. **Remove tatweel / kashida** (cosmetic extensions).
+4. **Normalize hamza variants** (أ, إ, آ → ا).
+5. **Normalize alef maqsura** (ى → ي) and **teh marbuta** (ة → ه).
+6. **Collapse extra whitespace**.
+
+> **Result:** Token reduction of **~12.4%** across all transcripts.
+
+---
+
+### 9. Spelling Inconsistency Correction
+
+After normalization, variant spellings were surfaced by analyzing forms before/after stripping punctuation.
+
+| Normalized | Top Surface Variants Found |
+|---|---|
+| ان | إن (920), أن (17) |
+| علي | على (886), عِلي (1) |
+| انا | أنا (304) |
+| سنه | سنة (174) |
+
+> Exposing these inconsistencies confirms the necessity of the normalization step so that multiple surface forms map to the same underlying token.
+
+---
+
+### 10. Preparing Data for Neural Architectures
+
+The final step exports cleaned data suitable for Hugging Face datasets and BPE representation. Tokenization fallback logic was prepared.
+
+| Metric | Vocab Size |
+|---|---|
+| M1: Raw Text Vocab | 36,776 |
+| M2: Normalized & Tokenized Vocab | ~19,493 |
+
+> **Result:** A **~47% reduction** in vocabulary size, preventing out-of-vocabulary errors, parameter waste, and fragmentation. Cleaned transcripts are exported to `Normalized/`.
