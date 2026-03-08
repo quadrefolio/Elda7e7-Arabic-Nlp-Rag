@@ -1,6 +1,6 @@
-# Arabic NLP System — الدحيح Dataset Analysis
+# Arabic NLP System — ElDa7ee7 Dataset Analysis
 
-An end-to-end analysis of an Egyptian Arabic NLP dataset built from **الدحيح** (Al-Dahi7) YouTube transcripts and corresponding QA pairs.
+An end-to-end analysis of an Egyptian Arabic NLP dataset built from ElDa7ee7 YouTube transcripts and corresponding QA pairs.
 
 ---
 
@@ -15,7 +15,7 @@ arabic-nlp-system/
 ```
 
 ### Transcripts
-- **13** transcript files from الدحيح YouTube videos
+- **13** transcript files from ElDa7ee7 YouTube videos
 - Format: `<timestamp>: <spoken text>` per line (e.g. `0.0: سيادة الكولونيل، صبرك في محله،`)
 - Topics: History, science, philosophy, geopolitics
 
