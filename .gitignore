@@ -1,3 +1,6 @@
 /QA
 /Transcripts
 /Normalized
+/running.txt
+/dataset_ready.jsonl
+*.jsonl
