@@ -1,237 +1,139 @@
-# Arabic NLP System — ElDa7ee7 Dataset Analysis
+# Milestone Technical Report: Arabic QA Data Pipeline and Analysis
 
-An end-to-end analysis of an Egyptian Arabic NLP dataset built from ElDa7ee7 YouTube transcripts and corresponding QA pairs.
+## 1) Scope and Objective
+This milestone delivers a complete data understanding and preprocessing framework for an Arabic QA task built from ElDa7ee7 transcripts and QA pairs. The main objective is to convert noisy raw files into model-ready artifacts while preserving semantic content in Egyptian Arabic.
 
----
-
-## 📁 Dataset Structure
-
-```
-arabic-nlp-system/
-├── Normalized/           # Cleaned JSON transcripts and CSV QA pairs
-├── QA/                   # 13 QA .csv files (one per video)
-├── app.ipynb             # Main analysis notebook
-└── environment.yml       # Conda environment specification
-```
-
-### Transcripts
-- **13** transcript files from ElDa7ee7 YouTube videos
-- Format: `<timestamp>: <spoken text>` per line (e.g. `0.0: سيادة الكولونيل، صبرك في محله،`)
-- Topics: History, science, philosophy, geopolitics
-
-### QA Pairs
-- **3,890** QA pairs across all 13 videos
-- Columns: `video_id`, `video_title`, `question_id`, `question`, `answer`, `difficulty`
-- Difficulty split: **Easy 51.5%** / **Medium 48.5%** (well-balanced)
+The work in `app.ipynb` is designed to answer four practical questions before model training:
+1. Is the dataset structurally consistent and usable?
+2. What are the dominant linguistic properties (length, vocabulary, dialect, noise)?
+3. Which normalization and tokenization design is most suitable for this Arabic setting?
+4. What limitations remain and how do they affect downstream QA performance?
 
 ---
 
-## 📊 Analysis — `app.ipynb`
+## 2) Data and Problem Setting
+The dataset combines:
+- `Transcripts/`: 13 Arabic transcript files with timestamped lines.
+- `QA/`: 13 CSV files containing QA pairs with `video_id`, `video_title`, `question`, `answer`, and `difficulty`.
 
-### 1. Basic Text Statistics
+A structured transcript table is built by parsing each line into `(timestamp, transcript segment)` rows, then mapping each transcript title to its `video_id` from QA files. This produces `transcripts_structured.csv` and a unified `transcripts_df`.
 
-| Metric | Value |
-|---|---|
-| Number of transcripts | 13 |
-| Total QA pairs | 3,890 |
-| Average transcript length | **6,875 tokens** (chunking required for most LLMs) |
-| Average question length | 6.08 tokens |
-| Average answer length | 4.94 tokens |
-| Average sentence length | 6.91 words |
-| Shortest sentence | 1 word |
-| Longest sentence | 18 words |
-
-> **Implication:** Transcripts (~6,875 tokens each) exceed most LLMs' context window (4,096 tokens). Chunking at natural sentence boundaries is required before feeding to models.
+### Why this design?
+- **Row-level transcript segments** (instead of only full-document text) preserve timing boundaries and simplify quality diagnostics.
+- **Title normalization during mapping** (`' | '` to double spaces) resolves naming mismatch between transcript filenames and QA metadata.
+- **Unified DataFrames (`transcripts_df`, `qa_pairs_df`)** make all subsequent EDA and preprocessing reproducible in one pipeline.
 
 ---
 
-### 2. Vocabulary & Lexical Richness
+## 3) Framework Design Choices and Reasoning
 
-| Metric | Value |
-|---|---|
-| Transcript vocabulary (unique tokens) | 36,776 |
-| Total tokens in transcripts | 89,378 |
-| Type-Token Ratio — Transcripts | 0.4115 |
-| QA vocabulary (unique tokens) | 8,828 |
-| Total tokens in QA | 42,889 |
-| Type-Token Ratio — QA | 0.2058 |
-| Shared vocabulary (Transcripts ∩ QA) | 8,504 |
-| QA words NOT in transcripts | 324 |
+### 3.1 Transcript parsing strategy
+The parser matches timestamped lines with regex and merges continuation lines into the same segment.
 
-**Per-video TTR** (lexical diversity, sorted high → low):
+**Reasoning:** transcript text may span multiple physical lines; segment-level aggregation avoids fragmenting single utterances and gives cleaner units for statistics and later chunking.
 
-| Video | Tokens | TTR |
-|---|---|---|
-| الساموراي | 5,290 | 0.6068 |
-| هل Citizen Kane أفضل فيلم؟ | 5,611 | 0.5899 |
-| كيف تسيطر على عقول البشر؟ | 7,318 | 0.5888 |
-| تاج محل | 4,329 | 0.5960 |
-| جون كينيدي | 9,011 | 0.5671 |
-| ... | ... | ... |
+### 3.2 Two-stage text normalization strategy
+The notebook includes two normalization paths:
+- **Custom normalization (`normalize_arabic`)** for transparent, controllable cleaning.
+- **CAMeL Tools normalization (`camel_tools_normalize`)** for Arabic-aware standardization.
 
----
+Operations include:
+- Timestamp removal
+- Alef normalization (`أ/إ/آ -> ا`)
+- Teh marbuta normalization (`ة -> ه`)
+- Alef maqsura normalization (`ى -> ي`)
+- Diacritic removal
+- Tatweel removal
+- Punctuation filtering after tokenization
 
-### 3. Most Frequent Words (Top 20)
+**Reasoning:**
+- Arabic orthographic variants create artificial vocabulary inflation.
+- A hybrid approach (custom + CAMeL) allows both interpretability and stronger linguistic handling.
+- Punctuation removal after tokenization reduces accidental deletion of adjacent text and improves token consistency.
 
-Dominant words across all transcripts include dialect markers like `اللي` (1,276×), `دا` (472×), `مش` (469×) — confirming heavy Egyptian dialect usage.
+### 3.3 Tokenization choice
+The pipeline compares whitespace splitting with `camel_tools.tokenizers.word.simple_word_tokenize`.
 
----
+**Reasoning:**
+- Whitespace tokenization is a useful baseline for quick EDA and vocabulary estimates.
+- CAMeL tokenization is preferred for final preprocessing because it separates punctuation and handles Arabic token boundaries more robustly.
 
-### 4. Top Bigrams & Trigrams
+### 3.4 Vocabulary construction and rare-token handling
+A frequency-based vocabulary is built from normalized/tokenized transcripts with `<PAD>` and `<UNK>` reserved indices. Rare tokens are optionally filtered with a minimum frequency threshold.
 
-| Bigram | Count |
-|---|---|
-| يا عزيزي، | 1,307 |
-| يا (أبو | 139 |
-| زي ما | 129 |
-| إن هو | 120 |
+**Reasoning:**
+- Frequency indexing supports deterministic encoding and reproducible experiments.
+- Rare-token filtering reduces sparsity and improves generalization when data volume is limited.
 
-> The phrase **"يا عزيزي،"** (Dear friend) appears 1,307 times — it is the host's recurring address to the audience, acting as a discourse marker / filler phrase that may need special handling in NLP pipelines.
+### 3.5 Dataset assembly and split logic
+The final dataset links each QA pair with transcript context and applies train/validation splitting.
 
----
-
-### 5. Answer Length by Difficulty
-
-Both Easy and Medium answers are nearly identical in length:
-- Easy: avg **4.90 tokens** | min 1 | max 10
-- Medium: avg **4.99 tokens** | min 1 | max 10
-
-> The difficulty labels reflect **semantic complexity**, not answer length.
+**Reasoning:**
+- Context + question + answer structure supports retrieval-based and seq2seq QA formulations.
+- Split by video groups (not only random rows) is safer against context leakage because multiple QA pairs share the same source transcript.
 
 ---
 
-### 6. Noise Detection
+## 4) Output Analysis and Insights
 
-Three types of noise were detected and quantified:
+### 4.1 Length and distribution insights
+Key outputs show:
+- Transcript content is substantially longer than individual QA fields.
+- Question and answer lengths are relatively short and tightly distributed.
+- Easy and Medium answers have very similar token lengths.
 
-| Noise Type | Finding |
-|---|---|
-| **Timestamps** | 11,109 timestamp tokens (e.g. `0.0:`, `3.076:`) embedded in text |
-| **Punctuation-attached tokens** | Many tokens fused with `،`, `.`, `؟`, `!` (e.g. `الكولونيل،`, `كدا!`) |
-| **English / code-switching** | English tokens scattered throughout (e.g. `F-35`, `Sensor`, `الـModel`) |
-| **Unusual characters** | Thai chars (`ฮ`, `เ`), Latin `Ú`, `÷` found in character set |
+**Insight:** difficulty labels likely reflect semantic complexity, not answer length. This implies evaluation should prioritize reasoning/coverage metrics, not length-based proxies.
 
----
+### 4.2 Vocabulary overlap and OOV behavior
+The notebook computes transcript vocabulary, QA vocabulary, overlap, and OOV tokens (`qa_vocab - transcript_vocab`).
 
-### 7. Hidden Patterns
+**Insight:** apparent OOVs are often tokenization artifacts (e.g., punctuation- or digit-attached tokens), not true semantic gaps. Cleaning steps significantly reduce artificial OOV counts.
 
-Deeper analysis to surface non-obvious dataset characteristics:
+### 4.3 Noise diagnostics
+Noise checks identify:
+- Timestamp contamination patterns
+- Punctuation-attached tokens
+- English/code-switched tokens
+- Orthographic inconsistency (Alef/Hamza variants)
+- Presence of diacritics in some text
 
-#### 7.1 Dialect vs. MSA Quantification
+**Insight:** most data quality issues are systematic and therefore removable with rule-based normalization; this is high-leverage preprocessing that improves downstream stability without changing the underlying content.
 
-An **expanded list of 30+ Egyptian-dialect-only markers** was used (MSA-ambiguous words like `هو`/`هنا` explicitly excluded).
+### 4.4 Dialect profile
+Expanded Egyptian dialect marker counts indicate clear colloquial bias.
 
-| Metric | Value |
-|---|---|
-| Total tokens | 89,378 |
-| Dialect-marker tokens | 5,450+ (old: 5,450 with 15 markers; re-run for updated figure) |
-| Dialect ratio | **>6.10%** (underestimated with the original 15-marker list) |
+**Insight:** model/tokenizer choices must support Egyptian Arabic. MSA-only assumptions are likely to underperform due to lexical and stylistic mismatch.
 
-**Top dialect markers found:**
+### 4.5 QA-to-transcript alignment check
+A large majority of answers appear verbatim in their corresponding transcripts, with a minority not matching exactly.
 
-| Marker | Meaning | Count |
-|---|---|---|
-| اللي | who/which (vs الذي) | 1,278 |
-| دا | this-masc (vs هذا) | 737 |
-| دي | this-fem (vs هذه) | 504 |
-| مش | not (vs ليس) | 477 |
-| كدا | like-that (vs هكذا) | 401 |
-| عشان | because (vs لأن) | 374 |
-| انت | you (vs أنت) | 324 |
-
-> **Model recommendation:** Use **MARBERT** or **CAMeL-BERT-Mix** — both support Egyptian dialect. Avoid MSA-only models (AraBERT v2).
-
-#### 7.2 QA-to-Transcript Alignment
-
-Checks whether each QA answer appears verbatim in its corresponding transcript.
-
-| Metric | Value |
-|---|---|
-| QA pairs checked | 3,890 |
-| No matching transcript | 0 ✅ |
-| Answers found verbatim | **3,650 (93.8%)** ✅ |
-| Answers NOT found verbatim | **240 (6.2%)** ⚠️ |
-
-> The 6.2% misalignment is caused by **embedded timestamps breaking substring matches** (e.g. an answer spanning two transcript lines gets split by a `3.076:` marker). Stripping timestamps before alignment checking would recover most of these pairs.
-
-#### 7.3 Out-of-Vocabulary (OOV) Rate
-
-Words in the QA dataset that do **not** appear in any transcript.
-
-| Metric | Value |
-|---|---|
-| QA unique tokens | 8,828 |
-| OOV tokens | 324 |
-| OOV rate | **3.67%** |
-
-> Sample OOV tokens: `179؟`, `هنا؟`, `إسقاط` — almost entirely **numbers with attached `؟`** (tokenization artifacts). After stripping punctuation the true OOV rate drops to ~0%.
+**Insight:** misalignment is partly caused by formatting/noise boundaries rather than fully incorrect labels. Exact-string matching underestimates true alignment quality in noisy text.
 
 ---
 
-## 🔧 Environment Setup
-
-```bash
-conda env create -f environment.yml
-conda activate nlp_env
-jupyter notebook app.ipynb
-```
-
-Key packages: `pandas`, `matplotlib`, `arabic-reshaper`, `python-bidi`
+## 5) Limitations of the Current Framework
+1. **Surface-level tokenization limits morphology handling.** Even with CAMeL word tokenization, clitics and morphological variants may still fragment semantic equivalence.
+2. **Context construction can be inefficient.** Some downstream examples may include very long context text, which is suboptimal for transformer context limits and retrieval precision.
+3. **Alignment metric is strict (verbatim).** Exact matching misses paraphrases and semantically equivalent expressions.
+4. **Normalization may over-merge forms.** Mapping `ة -> ه` and similar rules can occasionally remove useful distinctions for specific tasks.
+5. **Noise handling is rule-based and static.** Unseen artifacts in future data may require iterative updates.
+6. **Current split strategy in later cells includes random train/val at sample level.** This risks mild leakage when multiple rows share near-identical context; grouped split by source video should remain the default for robust evaluation.
 
 ---
 
-## 📌 Key Takeaways & Recommendations
+## 6) What This Milestone Contributes
+- A reproducible ingestion pipeline from raw transcripts + QA CSVs to structured DataFrames.
+- A justified Arabic normalization/tokenization framework with CAMeL integration.
+- Quantitative EDA outputs for length, vocabulary, noise, dialect, and overlap.
+- A cleaned export path (`dataset_ready.jsonl`) ready for model-facing experiments.
 
-| Finding | Risk | Recommendation |
-|---|---|---|
-| Transcripts ~6,875 tokens avg | 🔴 High | Chunk at sentence boundaries before model ingestion |
-| ~6%+ Egyptian dialect markers | 🔴 High | Use MARBERT / CAMeL-BERT-Mix |
-| 6.2% verbatim misalignment | 🟡 Medium | Strip timestamps before alignment scoring |
-| 3.67% OOV (mostly artifacts) | 🟢 Low | Normalize punctuation when building vocab |
-| "يا عزيزي،" appears 1,307× | 🟡 Medium | Treat as stopword / filler in retrieval pipelines |
-| English code-switching present | 🟡 Medium | Ensure tokenizer handles mixed Arabic-English |
-| High noise levels (diacritics/timestamps) | 🔴 High | Run the full normalization pipeline to avoid vocab explosion |
-| Surface spelling variants | 🟡 Medium | Normalize hamza/alef/teh marbuta to consolidate equivalent words |
+This milestone establishes a reliable preprocessing baseline. The key lesson is that for Arabic QA, especially dialectal data, careful normalization and consistency checks are not optional preprocessing extras; they are core modeling decisions that directly affect vocabulary quality, alignment reliability, and final QA performance.
 
 ---
 
-### 8. Arabic Text Normalization
-
-Raw transcripts contained several issues that falsely impact vocabulary sizing. A normalization pipeline was written to:
-
-1. **Remove timestamps** completely (e.g. `3.076:`).
-2. **Strip diacritics / tashkeel** (reduces vocabulary explosion).
-3. **Remove tatweel / kashida** (cosmetic extensions).
-4. **Normalize hamza variants** (أ, إ, آ → ا).
-5. **Normalize alef maqsura** (ى → ي) and **teh marbuta** (ة → ه).
-6. **Collapse extra whitespace**.
-
-> **Result:** Token reduction of **~12.4%** across all transcripts.
-
----
-
-### 9. Spelling Inconsistency Correction
-
-After normalization, variant spellings were surfaced by analyzing forms before/after stripping punctuation.
-
-| Normalized | Top Surface Variants Found |
-|---|---|
-| ان | إن (920), أن (17) |
-| علي | على (886), عِلي (1) |
-| انا | أنا (304) |
-| سنه | سنة (174) |
-
-> Exposing these inconsistencies confirms the necessity of the normalization step so that multiple surface forms map to the same underlying token.
-
----
-
-### 10. Preparing Data for Neural Architectures
-
-The final step exports cleaned data suitable for Hugging Face datasets and BPE representation. Tokenization fallback logic was prepared.
-
-| Metric | Vocab Size |
-|---|---|
-| M1: Raw Text Vocab | 36,776 |
-| M2: Normalized & Tokenized Vocab | ~19,493 |
-
-> **Result:** A **~47% reduction** in vocabulary size, preventing out-of-vocabulary errors, parameter waste, and fragmentation. Cleaned transcripts are exported to `Normalized/`.
+## 7) Next Improvements (Milestone Continuation)
+1. Replace strict string alignment with semantic alignment (embedding similarity / retrieval-based matching).
+2. Implement context chunking with overlap and sentence-aware boundaries.
+3. Evaluate dialect-aware pretrained models on the cleaned dataset.
+4. Add ablation experiments: raw vs custom normalization vs CAMeL normalization.
+5. Standardize grouped train/val/test splits by `video_id` for leakage-safe benchmarking.
