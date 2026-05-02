@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import json; nb=json.load\\(open\\('m2_fixed.ipynb', encoding='utf-8'\\)\\); print\\(f'Total cells: {len\\(nb[\\\\\"cells\\\\\"]\\)}'\\); print\\('Cell types:', [c[\\\\\"cell_type\\\\\"] for c in nb[\\\\\"cells\\\\\"]]\\)\")",
+      "Bash(python -c ' *)"
+    ]
+  }
+}
