@@ -1,0 +1,280 @@
+# BiLSTM QA model implementation
+import torch.nn as nn
+
+class BiLSTMQA(nn.Module):
+    def __init__(self, vocab_size, embed_dim=128, hidden_size=128, num_layers=2, dropout=0.3, pad_idx=0):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.lstm = nn.LSTM(input_size=embed_dim, hidden_size=hidden_size,
+                            num_layers=num_layers, batch_first=True,
+                            bidirectional=True, dropout=dropout)
+        self.dropout = nn.Dropout(dropout)
+        self.start_fc = nn.Linear(hidden_size * 2, 1)
+        self.end_fc = nn.Linear(hidden_size * 2, 1)
+
+    def forward(self, input_ids):
+        # input_ids: [batch, seq_len]
+        emb = self.embedding(input_ids)                 # [B, L, E]
+        outputs, _ = self.lstm(emb)                    # [B, L, 2H]
+        outputs = self.dropout(outputs)
+        start_logits = self.start_fc(outputs).squeeze(-1)  # [B, L]
+        end_logits = self.end_fc(outputs).squeeze(-1)      # [B, L]
+        return start_logits, end_logits
+
+# Instantiate model + optimizer + loss (quick smoke test)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+model_bilstm = BiLSTMQA(vocab_size=vocab_size, embed_dim=EMBED_DIM, hidden_size=128,
+                      num_layers=2, dropout=0.3, pad_idx=PAD_ID).to(device)
+optimizer = torch.optim.Adam(model_bilstm.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()  # used for start/end separately
+
+# Quick forward pass shape check using one batch from train_loader
+batch_x, _ = next(iter(train_loader))
+batch_x = batch_x.to(device)
+with torch.no_grad():
+    s_logits, e_logits = model_bilstm(batch_x)
+print('start_logits shape:', s_logits.shape, 'end_logits shape:', e_logits.shape)
+print(model_bilstm)
+
+
+# Train + evaluate BiLSTM with span labels derived from current (Q + <SEP> + C) strings
+import numpy as np
+from torch.utils.data import TensorDataset, DataLoader
+
+
+def find_sublist_start(haystack_tokens, needle_tokens):
+    if len(needle_tokens) == 0:
+        return -1
+    for i in range(len(haystack_tokens) - len(needle_tokens) + 1):
+        if haystack_tokens[i:i + len(needle_tokens)] == needle_tokens:
+            return i
+    return -1
+
+
+def build_span_dataset(X_arr, y_arr, max_len=MAX_LEN, pad_id=PAD_ID):
+    input_ids = []
+    start_labels = []
+    end_labels = []
+    gold_texts = []
+    kept = 0
+
+    for x_text, ans_text in zip(X_arr, y_arr):
+        tokens = str(x_text).split()
+        ans_tokens = str(ans_text).split()
+
+        if '<SEP>' not in tokens:
+            continue
+
+        sep_idx = tokens.index('<SEP>')
+        context_tokens = tokens[sep_idx + 1:]
+
+        # Find answer span inside context tokens, then shift into full [Q + SEP + C] tokens
+        rel_start = find_sublist_start(context_tokens, ans_tokens)
+        if rel_start < 0:
+            continue
+
+        full_start = (sep_idx + 1) + rel_start
+        full_end = full_start + len(ans_tokens) - 1
+
+        # Convert full token sequence to ids and pad/truncate
+        ids = [vocab.get(tok, UNK_ID) for tok in tokens]
+        if len(ids) > max_len:
+            # Keep only if span remains inside truncated window
+            if full_start >= max_len or full_end >= max_len:
+                continue
+            ids = ids[:max_len]
+        else:
+            ids = ids + [pad_id] * (max_len - len(ids))
+
+        input_ids.append(ids)
+        start_labels.append(full_start)
+        end_labels.append(full_end)
+        gold_texts.append(' '.join(ans_tokens))
+        kept += 1
+
+    if kept == 0:
+        raise ValueError('No span-aligned examples found for this split.')
+
+    X_tensor = torch.tensor(np.array(input_ids), dtype=torch.long)
+    s_tensor = torch.tensor(start_labels, dtype=torch.long)
+    e_tensor = torch.tensor(end_labels, dtype=torch.long)
+
+    return X_tensor, s_tensor, e_tensor, gold_texts
+
+
+# Build span datasets for train/val/test from existing splits
+Xtr, Str, Etr, gold_train = build_span_dataset(x_train, y_train)
+Xva, Sva, Eva, gold_val = build_span_dataset(x_val, y_val)
+Xte, Ste, Ete, gold_test = build_span_dataset(X_test, y_test)
+
+print(f'Span-aligned train: {len(Xtr)} / {len(x_train)}')
+print(f'Span-aligned val:   {len(Xva)} / {len(x_val)}')
+print(f'Span-aligned test:  {len(Xte)} / {len(X_test)}')
+
+train_ds = TensorDataset(Xtr, Str, Etr)
+val_ds = TensorDataset(Xva, Sva, Eva)
+test_ds = TensorDataset(Xte, Ste, Ete)
+
+train_loader = DataLoader(train_ds, batch_size=16, shuffle=True)
+val_loader = DataLoader(val_ds, batch_size=16, shuffle=False)
+test_loader = DataLoader(test_ds, batch_size=16, shuffle=False)
+
+
+def decode_span(ids_row, start_idx, end_idx):
+    toks = [idx2word.get(int(i), UNK_TOKEN) for i in ids_row]
+    start_idx = max(0, min(start_idx, len(toks) - 1))
+    end_idx = max(start_idx, min(end_idx, len(toks) - 1))
+    # Stop before first PAD if present in prediction window
+    out = []
+    for t in toks[start_idx:end_idx + 1]:
+        if t == PAD_TOKEN:
+            break
+        out.append(t)
+    return ' '.join(out).strip()
+
+
+def exact_match(pred, gold):
+    return int(pred.strip() == gold.strip())
+
+
+def token_f1(pred, gold):
+    p = pred.strip().split()
+    g = gold.strip().split()
+    if len(p) == 0 and len(g) == 0:
+        return 1.0
+    if len(p) == 0 or len(g) == 0:
+        return 0.0
+    common = {}
+    for tok in p:
+        common[tok] = min(p.count(tok), g.count(tok))
+    overlap = sum(common.values())
+    if overlap == 0:
+        return 0.0
+    precision = overlap / len(p)
+    recall = overlap / len(g)
+    return 2 * precision * recall / (precision + recall)
+
+
+def evaluate_model(model, data_loader, gold_texts):
+    model.eval()
+    all_preds = []
+    ptr = 0
+
+    with torch.no_grad():
+        for xb, _, _ in data_loader:
+            xb = xb.to(device)
+            s_logits, e_logits = model(xb)
+            s_pred = torch.argmax(s_logits, dim=1).cpu().numpy()
+            e_pred = torch.argmax(e_logits, dim=1).cpu().numpy()
+
+            xb_cpu = xb.cpu().numpy()
+            for i in range(len(s_pred)):
+                s_idx = int(s_pred[i])
+                e_idx = int(e_pred[i])
+                if e_idx < s_idx:
+                    e_idx = s_idx
+                all_preds.append(decode_span(xb_cpu[i], s_idx, e_idx))
+                ptr += 1
+
+    em_scores = [exact_match(p, g) for p, g in zip(all_preds, gold_texts)]
+    f1_scores = [token_f1(p, g) for p, g in zip(all_preds, gold_texts)]
+    return float(np.mean(em_scores)), float(np.mean(f1_scores)), all_preds
+
+
+# Re-init model for fair train/eval run
+model_bilstm = BiLSTMQA(vocab_size=vocab_size, embed_dim=EMBED_DIM, hidden_size=128,
+                        num_layers=2, dropout=0.3, pad_idx=PAD_ID).to(device)
+optimizer = torch.optim.Adam(model_bilstm.parameters(), lr=1e-3)
+criterion = nn.CrossEntropyLoss()
+
+EPOCHS = 12
+bilstm_train_losses, bilstm_val_ems, bilstm_val_f1s = [], [], []
+
+for epoch in range(1, EPOCHS + 1):
+    model_bilstm.train()
+    running_loss = 0.0
+
+    for xb, sb, eb in train_loader:
+        xb = xb.to(device)
+        sb = sb.to(device)
+        eb = eb.to(device)
+
+        optimizer.zero_grad()
+        s_logits, e_logits = model_bilstm(xb)
+        loss = criterion(s_logits, sb) + criterion(e_logits, eb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model_bilstm.parameters(), max_norm=1.0)
+        optimizer.step()
+
+        running_loss += loss.item()
+
+    train_loss = running_loss / len(train_loader)
+    val_em, val_f1, _ = evaluate_model(model_bilstm, val_loader, gold_val)
+    print(f'Epoch {epoch:02d} | train_loss={train_loss:.4f} | val_EM={val_em:.4f} | val_F1={val_f1:.4f}')
+    bilstm_train_losses.append(train_loss)
+    bilstm_val_ems.append(val_em)
+    bilstm_val_f1s.append(val_f1)
+
+# Final test evaluation
+test_em, test_f1, test_preds = evaluate_model(model_bilstm, test_loader, gold_test)
+print('\nFinal Test Performance (BiLSTM)')
+print(f'Exact Match: {test_em:.4f}')
+print(f'Token F1:    {test_f1:.4f}')
+
+print('\nSample predictions (first 5):')
+for i in range(min(5, len(test_preds))):
+    print(f'[{i}] pred: {test_preds[i]}')
+    print(f'    gold: {gold_test[i]}')
+
+class TransformerQA(nn.Module):
+    """
+    Single-stream Transformer encoder for extractive QA.
+
+    Architecture
+    ------------
+    Embedding(vocab, E) → PositionalEncoding
+    → N × TransformerEncoderLayer(d_model=E, nhead, ff_dim)
+    → Dropout → Linear(E,1) [start]  +  Linear(E,1) [end]
+
+    Input  : input_ids  [B, L]
+    Output : start_logits, end_logits  each [B, L]
+    """
+    def __init__(self, vocab_size, embed_dim=128, nhead=4,
+                 num_layers=2, ff_dim=256, dropout=0.1,
+                 max_len=128, pad_idx=0):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+        self.pos_enc   = PositionalEncoding(embed_dim, max_len=max_len, dropout=dropout)
+        enc_layer      = nn.TransformerEncoderLayer(
+            d_model=embed_dim, nhead=nhead, dim_feedforward=ff_dim,
+            dropout=dropout, batch_first=True, norm_first=True
+        )
+        self.encoder   = nn.TransformerEncoder(enc_layer, num_layers=num_layers)
+        self.dropout   = nn.Dropout(dropout)
+        self.start_fc  = nn.Linear(embed_dim, 1)
+        self.end_fc    = nn.Linear(embed_dim, 1)
+
+    def forward(self, input_ids):
+        pad_mask     = (input_ids == 0)                          # [B, L] True=ignore
+        emb          = self.embedding(input_ids)                 # [B, L, E]
+        emb          = self.pos_enc(emb)
+        out          = self.encoder(emb, src_key_padding_mask=pad_mask)  # [B, L, E]
+        out          = self.dropout(out)
+        start_logits = self.start_fc(out).squeeze(-1)            # [B, L]
+        end_logits   = self.end_fc(out).squeeze(-1)              # [B, L]
+        return start_logits, end_logits
+
+
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+model_transformer = TransformerQA(
+    vocab_size=vocab_size, embed_dim=128, nhead=4,
+    num_layers=2, ff_dim=256, dropout=0.1,
+    max_len=MAX_LEN, pad_idx=PAD_ID
+).to(device)
+
+batch_x, _, _ = next(iter(train_loader))
+with torch.no_grad():
+    s_l, e_l = model_transformer(batch_x.to(device))
+print('Transformer – start_logits:', s_l.shape, '  end_logits:', e_l.shape)
+print(model_transformer)
