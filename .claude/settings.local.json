@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import json; nb=json.load\\(open\\('m2_fixed.ipynb', encoding='utf-8'\\)\\); print\\(f'Total cells: {len\\(nb[\\\\\"cells\\\\\"]\\)}'\\); print\\('Cell types:', [c[\\\\\"cell_type\\\\\"] for c in nb[\\\\\"cells\\\\\"]]\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python -c \"import json; nb=json.load\\(open\\('m3.ipynb',encoding='utf-8'\\)\\); print\\(f'Total cells: {len\\(nb[\\\\\"cells\\\\\"]\\)}'\\); [print\\(f'Cell {i}: type={c[\\\\\"cell_type\\\\\"]}, src={repr\\(c[\\\\\"source\\\\\"][:80] if isinstance\\(c[\\\\\"source\\\\\"],str\\) else \\\\\"\\\\\".join\\(c[\\\\\"source\\\\\"]\\)[:80]\\)}'\\) for i,c in enumerate\\(nb['cells']\\)]\")",
+      "Bash(python inject_cells.py)",
+      "Bash(del *)",
+      "Bash(jupyter --version)",
+      "Bash(python -c \"import jupyter_client; print\\('kernel ok'\\)\")",
+      "Bash(python -c \"import nbformat; from nbconvert.preprocessors import ExecutePreprocessor; print\\('nbconvert ok'\\)\")",
+      "Bash(conda run *)",
+      "Bash(conda env *)",
+      "Bash(python *)",
+      "Bash(pip list *)",
+      "Bash(C:\\\\Users\\\\abdel\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python310\\\\python.exe *)",
+      "Bash(\"C:\\\\Users\\\\abdel\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python310\\\\Scripts\\\\pip.exe\" list *)",
+      "Bash(C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe *)",
+      "Bash('C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe' -c ' *)",
+      "Bash(\"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\")",
+      "Bash(\"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" fix_eval.py)",
+      "Bash(del fix_eval.py)",
+      "Bash(rm -f fix_eval.py)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_ood.py 2>&1)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" insert_28.py)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_28.py 2>&1)"
+    ]
+  }
+}
