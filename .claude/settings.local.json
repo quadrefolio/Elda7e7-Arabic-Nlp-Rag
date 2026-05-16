@@ -15,7 +15,15 @@
       "Bash(pip list *)",
       "Bash(C:\\\\Users\\\\abdel\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python310\\\\python.exe *)",
       "Bash(\"C:\\\\Users\\\\abdel\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python310\\\\Scripts\\\\pip.exe\" list *)",
-      "Bash(C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe *)"
+      "Bash(C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe *)",
+      "Bash('C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe' -c ' *)",
+      "Bash(\"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\")",
+      "Bash(\"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" fix_eval.py)",
+      "Bash(del fix_eval.py)",
+      "Bash(rm -f fix_eval.py)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_ood.py 2>&1)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" insert_28.py)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_28.py 2>&1)"
     ]
   }
 }
