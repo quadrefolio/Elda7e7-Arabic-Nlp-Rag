@@ -24,7 +24,7 @@ from langchain_huggingface import HuggingFaceEmbeddings
 
 APP_TITLE = "Arabic RAG Chatbot"
 APP_SUBTITLE = "Multi-turn RAG over selected MS1 transcripts"
-DATA_DIR = Path("Cleaned Dataset")
+DATA_DIR = Path(".")
 DEFAULT_EPISODES = ["IxsJEffQAZA", "3AwL93uolIA", "gv5hDK2YQfA"]
 DEFAULT_MODEL = "llama-3.1-8b-instant"
 DEFAULT_EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-0.6B"

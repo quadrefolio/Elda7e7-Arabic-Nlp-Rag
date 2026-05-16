@@ -23,7 +23,17 @@
       "Bash(rm -f fix_eval.py)",
       "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_ood.py 2>&1)",
       "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" insert_28.py)",
-      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_28.py 2>&1)"
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; $env:PYTHONIOENCODING=\"utf-8\"; & \"C:\\\\Users\\\\abdel\\\\miniconda3\\\\envs\\\\nlp_env\\\\python.exe\" verify_28.py 2>&1)",
+      "PowerShell(python -c \"import pandas as pd; df = pd.read_csv\\('C:/Users/abdel/arabic-nlp-system/QA/IxsJEffQAZA_QA.csv', nrows=1\\); print\\(repr\\(df['video_title'].iloc[0]\\)\\); print\\(repr\\(df['video_id'].iloc[0]\\)\\)\")",
+      "PowerShell(python -c \"import sys; sys.stdout.reconfigure\\(encoding='utf-8'\\); import pandas as pd; df = pd.read_csv\\('C:/Users/abdel/arabic-nlp-system/QA/IxsJEffQAZA_QA.csv', nrows=1\\); print\\(repr\\(df['video_title'].iloc[0]\\)\\)\")",
+      "Bash(powershell -Command ' *)",
+      "Bash(n==================)",
+      "Bash(Select-String -Pattern 'Total chunks|vectors indexed|system_ar|system_en|minimal|Avg Token F1|precision|recall|TP=|SECTION 2.6|k=2|k=4|k=6' -Context 5)",
+      "Read(//tmp/**)",
+      "Bash(iconv -f UTF-8 -t ASCII//TRANSLIT)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; \\(Get-Content milestone3_report.md | Measure-Object -Line\\).Lines; Write-Host \"---\"; Select-String \"^## \" milestone3_report.md | ForEach-Object { $_.Line })",
+      "PowerShell(Get-Process *)",
+      "PowerShell(cd \"C:\\\\Users\\\\abdel\\\\arabic-nlp-system\"; python demo.py > demo_output.txt 2>&1; Write-Host \"Exit: $LASTEXITCODE\")"
     ]
   }
 }
